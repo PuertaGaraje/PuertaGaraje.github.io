@@ -13,7 +13,10 @@
   "maskableIconUrl": "https://puertagaraje.github.io/dreamdesk/icons/icon-512.png",
   "webManifestUrl": "https://puertagaraje.github.io/dreamdesk/manifest.webmanifest",
   "fullScopeUrl": "https://puertagaraje.github.io/dreamdesk/",
-  "signingKey": { "path": "./android.keystore", "alias": "dreamdesk" },
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "dreamdesk"
+  },
   "appVersionCode": 1,
   "appVersion": "1.0.0",
   "fallbackType": "customtabs",
@@ -21,5 +24,22 @@
   "isMetaQuest": true,
   "horizonOSAppMode": "immersive",
   "enableSiteSettingsShortcut": false,
-  "generatorApp": "bubblewrap-cli"
+  "generatorApp": "bubblewrap-cli",
+  "splashScreenFadeOutDuration": 300,
+  "themeColorDark": "#2E2366",
+  "navigationColorDark": "#2E2366",
+  "navigationDividerColor": "#00000000",
+  "navigationDividerColorDark": "#00000000",
+  "minSdkVersion": 23,
+  "launchHandlerClientMode": "navigate-existing",
+  "shortcuts": [],
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "isChromeOSOnly": false,
+  "fingerprints": [],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "enableMicrophone": false
 }
