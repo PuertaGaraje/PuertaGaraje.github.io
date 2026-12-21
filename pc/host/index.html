@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dream Desk</title>
+<link rel="icon" href="icon-192.png">
+<style>
+  :root { --ink:#4a3b66; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { font:15px/1.5 system-ui, "Segoe UI", sans-serif; color:var(--ink); overflow:hidden;
+         background:linear-gradient(180deg,#9fd0ff 0%,#ffd1ec 62%,#fff4fb 100%); display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:12px; padding:18px 22px 6px; }
+  header img { width:44px; height:44px; border-radius:12px; box-shadow:0 4px 14px rgba(120,80,160,.25); }
+  header h1 { margin:0; font-size:22px; }
+  header small { display:block; opacity:.7; font-size:12.5px; }
+  main { flex:1; overflow:auto; padding:8px 22px 18px; }
+  .card { background:rgba(255,255,255,.75); backdrop-filter:blur(10px); border-radius:22px; padding:18px 20px; margin:10px 0;
+          box-shadow:0 10px 30px rgba(120,80,160,.15); }
+  .label { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:#b07ad6; font-weight:700; }
+  .code { font:700 40px/1.1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing:.12em; margin:6px 0 2px; user-select:all; }
+  .muted { opacity:.72; font-size:13px; }
+  button { font:inherit; border:0; border-radius:999px; padding:11px 20px; cursor:pointer;
+           background:linear-gradient(90deg,#ff9fd2,#a99bff); color:white; font-weight:600;
+           box-shadow:0 6px 18px rgba(170,100,220,.3); }
+  button:disabled { opacity:.5; cursor:default; }
+  button.ghost { background:white; color:var(--ink); box-shadow:none; border:1px solid #e2d3f5; }
+  button.link { background:none; color:#9a7bc9; box-shadow:none; padding:4px 0; font-weight:500; text-decoration:underline; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  select { font:inherit; padding:7px 10px; border-radius:12px; border:1px solid #e2d3f5; background:white; color:var(--ink); }
+  .status { display:flex; align-items:center; gap:10px; }
+  .dot { width:11px; height:11px; border-radius:50%; background:#ccc; flex:none; }
+  .on { background:#5fd39a; box-shadow:0 0 0 4px #5fd39a33; } .wait { background:#ffc34d; } .off { background:#ff8a9a; }
+  video { width:100%; border-radius:14px; margin-top:12px; background:#0001; display:none; }
+  footer { padding:8px 22px 14px; display:flex; justify-content:space-between; align-items:center; font-size:12px; opacity:.8; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="">
+  <div><h1>Dream Desk</h1><small>Tu PC, dentro de un sueño ✦</small></div>
+</header>
+<main>
+  <div class="card">
+    <div class="label">Código para tus lentes</div>
+    <div class="code" id="code">····-····</div>
+    <div class="muted">Ábrelo en la app Dream Desk de tus Quest. Sólo lo pide la primera vez.</div>
+    <button class="link" id="newcode">Generar un código nuevo (desconecta los lentes actuales)</button>
+  </div>
+
+  <div class="card">
+    <div class="status"><span class="dot" id="dot"></span><b id="status">Iniciando…</b></div>
+    <div class="muted" id="sub" style="margin-top:4px"></div>
+  </div>
+
+  <div class="card">
+    <div class="label">Pantalla</div>
+    <div class="row">
+      <select id="quality">
+        <option value="1080">1080p · 60 fps</option>
+        <option value="1440">1440p · 60 fps</option>
+        <option value="2160">4K · 30 fps</option>
+        <option value="720">720p · 60 fps (wifi lento)</option>
+      </select>
+      <select id="hint">
+        <option value="detail">Texto nítido</option>
+        <option value="motion">Fluido (videos/juegos)</option>
+      </select>
+    </div>
+    <div class="row">
+      <button id="share">Compartir pantalla</button>
+      <button id="stop" class="ghost" disabled>Detener</button>
+    </div>
+    <div class="muted" style="margin-top:8px">Elige “Pantalla completa” (tu monitor principal) y marca “Compartir audio del sistema” para oír tu PC en VR.</div>
+    <video id="preview" muted playsinline autoplay></video>
+  </div>
+</main>
+<footer>
+  <span id="ctl">Control de ratón y teclado: …</span>
+  <button class="ghost" id="quit" style="padding:6px 14px">Cerrar Dream Desk</button>
+</footer>
+
+<script src="peerjs.min.js"></script>
+<script>
+const PREFIX = 'dreamdesk-v1-';
+const $ = id => document.getElementById(id);
+const key = new URLSearchParams(location.search).get('k') || '';
+let local, peer, code = '', stream = null, vr = null, call = null, size = null;
+
+const fmt = c => c ? c.slice(0, 4) + '-' + c.slice(4) : '····-····';
+function setStatus(text, state, sub = '') { $('status').textContent = text; $('dot').className = 'dot ' + (state || ''); $('sub').textContent = sub; }
+
+// ---- conexión con el programa local (ratón y teclado)
+function connectLocal() {
+  local = new WebSocket(`ws://${location.host}/ws?k=${encodeURIComponent(key)}`);
+  local.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.type === 'hello') {
+      size = m.screen;
+      $('ctl').textContent = m.input ? 'Control de ratón y teclado: activo ✓' : 'Control de ratón y teclado: NO disponible (' + (m.inputError || '') + ')';
+      if (m.code !== code) startPeer(m.code);
+    } else if (m.type === 'code') startPeer(m.code);
+  };
+  local.onclose = () => { setStatus('La app del PC se cerró.', 'off', 'Vuelve a abrir Dream Desk.'); setTimeout(connectLocal, 2000); };
+}
+const toLocal = m => local && local.readyState === 1 && local.send(JSON.stringify(m));
+
+// ---- emparejamiento con los lentes (PeerJS)
+function startPeer(c) {
+  code = c; $('code').textContent = fmt(code);
+  if (vr) { try { vr.close(); } catch {} vr = null; }
+  if (peer) peer.destroy();
+  setStatus('Conectando al servicio de emparejamiento…', 'wait');
+  const sig = new URLSearchParams(location.search).get('signal');   // servidor PeerJS propio (opcional)
+  const opts = sig ? { host: sig.split(':')[0], port: +sig.split(':')[1] || 443, secure: (+sig.split(':')[1] || 443) === 443, path: '/' } : {};
+  peer = new Peer(PREFIX + code, { debug: 1, ...opts });
+  peer.on('open', () => idleStatus());
+  peer.on('disconnected', () => setTimeout(() => peer && !peer.destroyed && peer.reconnect(), 2000));
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') setStatus('Dream Desk ya está abierto en otra ventana o PC.', 'off', 'Ciérralo allí o genera un código nuevo.');
+    else if (['network', 'server-error', 'socket-error'].includes(e.type)) { setStatus('Sin conexión a internet. Reintentando…', 'off'); setTimeout(() => peer && peer.disconnected && !peer.destroyed && peer.reconnect(), 5000); }
+  });
+  peer.on('connection', conn => {
+    if (!conn.metadata || conn.metadata.app !== 'dreamdesk') { conn.close(); return; }
+    if (vr && vr.open) { try { vr.send({ type: 'status', text: 'Otros lentes se conectaron a este PC.' }); vr.close(); } catch {} }
+    vr = conn;
+    conn.on('open', () => { idleStatus(); if (stream) callVR(); });
+    conn.on('data', m => { if (m && typeof m === 'object' && m.type !== 'hello') toLocal(m); });
+    conn.on('close', () => { if (vr === conn) { vr = null; if (call) { call.close(); call = null; } idleStatus(); } });
+  });
+}
+function idleStatus() {
+  if (!peer || !peer.open) return;
+  if (vr && vr.open && stream) setStatus('✦ Tus lentes están viendo tu PC', 'on');
+  else if (vr && vr.open) setStatus('Lentes conectados', 'wait', 'Pulsa “Compartir pantalla”.');
+  else setStatus('Esperando a tus lentes…', 'wait', 'Abre Dream Desk en tus Quest' + (stream ? '.' : ' y comparte la pantalla aquí.'));
+}
+
+async function callVR() {
+  if (!vr || !vr.open || !stream) return;
+  if (call) call.close();
+  call = peer.call(vr.peer, stream);
+  const s = stream.getVideoTracks()[0].getSettings();
+  vr.send({ type: 'info', width: s.width, height: s.height });
+  const tune = async () => {
+    const pc = call && call.peerConnection; if (!pc) return;
+    for (const sender of pc.getSenders()) {
+      if (!sender.track || sender.track.kind !== 'video') continue;
+      const p = sender.getParameters();
+      p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}];
+      const q = $('quality').value;
+      p.encodings[0].maxBitrate = q === '2160' ? 40e6 : q === '1440' ? 25e6 : q === '720' ? 6e6 : 15e6;
+      p.encodings[0].maxFramerate = q === '2160' ? 30 : 60;
+      p.degradationPreference = $('hint').value === 'detail' ? 'maintain-resolution' : 'maintain-framerate';
+      try { await sender.setParameters(p); } catch {}
+    }
+  };
+  setTimeout(tune, 500); setTimeout(tune, 2500);
+  idleStatus();
+}
+
+$('share').onclick = async () => {
+  const q = +$('quality').value;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { height: { ideal: q }, frameRate: { ideal: q === 2160 ? 30 : 60 }, cursor: 'always' },
+      audio: { suppressLocalAudioPlayback: false },
+      systemAudio: 'include', surfaceSwitching: 'include', selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'include',
+    });
+  } catch { return; }
+  const v = stream.getVideoTracks()[0];
+  v.contentHint = $('hint').value;
+  v.onended = () => $('stop').onclick();
+  $('preview').srcObject = stream; $('preview').style.display = 'block';
+  $('share').disabled = true; $('stop').disabled = false;
+  callVR(); idleStatus();
+};
+$('stop').onclick = () => {
+  if (call) { call.close(); call = null; }
+  if (vr && vr.open) vr.send({ type: 'bye' });
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; $('preview').style.display = 'none';
+  $('share').disabled = false; $('stop').disabled = true; idleStatus();
+};
+$('hint').onchange = () => { if (stream) stream.getVideoTracks()[0].contentHint = $('hint').value; };
+$('newcode').onclick = () => { if (confirm('¿Generar un código nuevo? Tendrás que escribirlo otra vez en tus lentes.')) toLocal({ type: 'new-code' }); };
+$('quit').onclick = () => { toLocal({ type: 'quit' }); setTimeout(() => window.close(), 300); };
+
+connectLocal();
+</script>
+</body>
+</html>

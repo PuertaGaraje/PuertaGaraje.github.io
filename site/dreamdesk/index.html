@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Dream Desk VR</title>
+<meta name="theme-color" content="#ffc4e4">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#ffd6ec; font-family:system-ui, sans-serif; }
+  canvas { display:block; }
+  #hud { position:fixed; left:16px; top:16px; color:#4a3b66; background:rgba(255,255,255,.7);
+         backdrop-filter:blur(8px); padding:12px 16px; border-radius:18px; max-width:340px; font-size:14px;
+         box-shadow:0 10px 30px rgba(120,80,160,.2); }
+  #hud b { font-size:18px; }
+  #hud .k { display:inline-block; padding:0 6px; border-radius:6px; background:white; border:1px solid #e5d6f7; font-size:12px; }
+  #enter { position:fixed; left:50%; bottom:32px; transform:translateX(-50%); font:600 18px system-ui;
+           border:0; border-radius:999px; padding:16px 34px; color:white; cursor:pointer;
+           background:linear-gradient(90deg,#ff9fd2,#a99bff); box-shadow:0 10px 30px rgba(170,100,220,.45); }
+  #enter:disabled { opacity:.6; }
+</style>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" } }</script>
+</head>
+<body>
+<div id="hud">
+  <b>✦ Dream Desk VR</b><br>
+  <span id="net">Conectando…</span><br><br>
+  <small>
+    En VR: gatillo = clic · <span class="k">A</span> = clic derecho · stick = scroll<br>
+    <b style="font-size:13px">Mover cosas:</b> mantén el botón lateral (o pellizca con la mano) sobre cualquier objeto y llévalo. Con las dos manos lo estiras.<br>
+    <span class="k">X</span> menú · <span class="k">Y</span> teclado · <span class="k">B</span> recentrar<br><br>
+    En el navegador: clic derecho + arrastrar para mirar · arrastra objetos para moverlos (Mayús + arrastrar mueve la pantalla) · <span class="k">M</span> menú · <span class="k">K</span> teclado
+  </small>
+</div>
+<button id="enter" disabled>Comprobando VR…</button>
+<video id="remote" playsinline autoplay style="display:none"></video>
+<script src="./lib/peerjs.min.js"></script>
+<script type="module" src="./js/main.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+</script>
+</body>
+</html>

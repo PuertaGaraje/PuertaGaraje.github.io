@@ -1,0 +1,7 @@
+*.keystore
+build/
+pc/dist/
+pc/build/
+pc/*.spec
+pc/.venv/
+__pycache__/

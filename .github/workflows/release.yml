@@ -1,0 +1,138 @@
+# Publica la parte VR en GitHub Pages y compila las apps:
+#   · Dream Desk para Quest (APK, con Bubblewrap de Meta)
+#   · Dream Desk para Windows (.exe, con PyInstaller)
+# y las deja en una "Release" para descargarlas.
+name: Publicar Dream Desk
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  web:
+    name: Web VR (GitHub Pages)
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Huella del certificado de la app (para que Quest confíe en la web)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > android.keystore
+          FP=$(keytool -list -v -keystore android.keystore -alias dreamdesk -storepass "$KEYSTORE_PASSWORD" | grep -m1 'SHA256:' | sed 's/.*SHA256: //')
+          mkdir -p site/.well-known
+          cat > site/.well-known/assetlinks.json <<JSON
+          [{
+            "relation": ["delegate_permission/common.handle_all_urls"],
+            "target": { "namespace": "android_app", "package_name": "io.github.puertagaraje.dreamdesk", "sha256_cert_fingerprints": ["$FP"] }
+          }]
+          JSON
+          sed -i "s/__BUILD__/${GITHUB_SHA::8}/" site/dreamdesk/sw.js
+          rm android.keystore
+          cat site/.well-known/assetlinks.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  apk:
+    name: App para Quest (APK)
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Preparar Bubblewrap
+        run: |
+          npm install --global @meta-quest/bubblewrap-cli@1.24.1
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" "platforms;android-34" > /dev/null
+          mkdir -p ~/.bubblewrap
+          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
+      - name: Esperar a que la web esté publicada
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf -o /dev/null https://puertagaraje.github.io/dreamdesk/icons/icon-512.png && exit 0
+            sleep 10
+          done
+          echo "La web no responde todavía"; exit 1
+      - name: Compilar APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p build && cd build
+          cp ../twa/twa-manifest.json .
+          echo "$KEYSTORE_B64" | base64 -d > android.keystore
+          # versión = número de publicación
+          python3 - <<PY
+          import json
+          m = json.load(open('twa-manifest.json'))
+          m['appVersionCode'] = int('${{ github.run_number }}')
+          m['appVersion'] = '1.0.${{ github.run_number }}'
+          json.dump(m, open('twa-manifest.json', 'w'), indent=2)
+          PY
+          bubblewrap update --skipVersionUpgrade
+          bubblewrap build --skipPwaValidation
+          mv app-release-signed.apk DreamDesk-Quest.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: build/DreamDesk-Quest.apk
+
+  exe:
+    name: App para Windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compilar
+        working-directory: pc
+        run: |
+          pip install -r requirements.txt pyinstaller
+          pyinstaller --noconfirm --onefile --windowed --name "DreamDesk" --icon dreamdesk.ico --add-data "host;host" dreamdesk.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: pc/dist/DreamDesk.exe
+
+  release:
+    name: Publicar descargas
+    needs: [apk, exe]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Crear release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" DreamDesk-Quest.apk DreamDesk.exe \
+            --repo "${{ github.repository }}" --title "Dream Desk $TAG" \
+            --notes "Instala **DreamDesk-Quest.apk** en tus Quest y abre **DreamDesk.exe** en tu PC. Instrucciones en el README."
