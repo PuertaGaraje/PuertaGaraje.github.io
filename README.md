@@ -54,7 +54,7 @@ En **Decorar** puedes añadir conejitos, ositos, tulipanes, lámparas de nube, e
 - `site/dreamdesk/` es la app VR (three.js + WebXR). GitHub Pages la publica en `puertagaraje.github.io/dreamdesk/` y Bubblewrap de Meta la empaqueta como APK.
 - `pc/` es la app del PC (Python + aiohttp + pyautogui). Sólo escucha en `127.0.0.1`, así que nadie en tu red puede usarla.
 - Los lentes y el PC se encuentran con el código de emparejamiento a través del servidor público de PeerJS. Después el video, el audio y el control viajan **directos y cifrados** entre los dos (WebRTC). Funciona en tu wifi y, normalmente, también fuera de casa.
-- Cada `push` a `main` publica la web y compila el APK y el .exe (`.github/workflows/release.yml`). La firma del APK está en los secretos del repositorio `ANDROID_KEYSTORE_B64` y `ANDROID_KEYSTORE_PASSWORD`.
+- Cada `push` a `main` publica la web y compila el APK y el .exe (`.github/workflows/release.yml`). Si añades los secretos `ANDROID_KEYSTORE_B64` y `ANDROID_KEYSTORE_PASSWORD`, el APK lleva siempre la misma firma y cada versión nueva se instala encima de la anterior. Sin ellos, cada publicación lleva una firma nueva y hay que desinstalar la versión anterior antes de instalar la nueva.
 
 ## Problemas comunes
 
