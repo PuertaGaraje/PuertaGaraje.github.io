@@ -94,10 +94,13 @@ jobs:
           bubblewrap build --skipPwaValidation
           mv app-release-signed.apk DreamDesk-Quest.apk
           rm -f android.keystore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: apk
-          path: build/DreamDesk-Quest.apk
+      - name: Subir a la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" --repo "${{ github.repository }}" --title "Dream Desk $TAG" --notes "Instala **DreamDesk-Quest.apk** en tus Quest y abre **DreamDesk.exe** en tu PC. Instrucciones en el README." || true
+          gh release upload "$TAG" build/DreamDesk-Quest.apk --clobber --repo "${{ github.repository }}"
 
   exe:
     name: App para Windows (.exe)
@@ -112,24 +115,12 @@ jobs:
         run: |
           pip install -r requirements.txt pyinstaller
           pyinstaller --noconfirm --onefile --windowed --name "DreamDesk" --icon dreamdesk.ico --add-data "host;host" dreamdesk.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: exe
-          path: pc/dist/DreamDesk.exe
-
-  release:
-    name: Publicar descargas
-    needs: [quest, exe]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          merge-multiple: true
-      - name: Crear release
+      - name: Subir a la release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v1.0.${{ github.run_number }}"
-          gh release create "$TAG" DreamDesk-Quest.apk DreamDesk.exe \
-            --repo "${{ github.repository }}" --title "Dream Desk $TAG" \
-            --notes "Instala **DreamDesk-Quest.apk** en tus Quest y abre **DreamDesk.exe** en tu PC. Instrucciones en el README."
+          gh release create "$TAG" --repo "${{ github.repository }}" --title "Dream Desk $TAG" --notes "Instala **DreamDesk-Quest.apk** en tus Quest y abre **DreamDesk.exe** en tu PC. Instrucciones en el README." || true
+          gh release upload "$TAG" "pc/dist/DreamDesk.exe" --clobber --repo "${{ github.repository }}"
+
